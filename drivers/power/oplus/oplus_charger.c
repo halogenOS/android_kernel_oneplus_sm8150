@@ -35,11 +35,9 @@
 #include <linux/spinlock.h>
 #include <linux/gpio.h>
 #include <linux/errno.h>
-#include <linux/delay.h>
 #include <linux/interrupt.h>
 #include <linux/slab.h>
 #include <linux/sched.h>
-#include <linux/kthread.h>
 #include <linux/of.h>
 
 #include <linux/bitops.h>
@@ -152,6 +150,12 @@ static int reset_mcu_delay = 0;
 static bool suspend_charger = false;
 static bool vbatt_higherthan_4180mv = false;
 static bool vbatt_lowerthan_3300mv = false;
+
+static int force_fast_charge = 0;
+module_param(force_fast_charge, int, 0644);
+
+static int ffc_val = 900;
+module_param(ffc_val, int, 0644);
 
 enum power_supply_property oplus_usb_props[] = {
 	POWER_SUPPLY_PROP_ONLINE,
@@ -3655,7 +3659,11 @@ void oplus_chg_set_input_current_limit(struct oplus_chg_chip *chip)
 		case POWER_SUPPLY_TYPE_UNKNOWN:
 			return;
 		case POWER_SUPPLY_TYPE_USB:
-			current_limit = chip->limits.input_current_usb_ma;
+			if (force_fast_charge > 0) {
+				current_limit = ffc_val;
+			} else {
+				current_limit = chip->limits.input_current_usb_ma;
+			}
 			break;
 		case POWER_SUPPLY_TYPE_USB_DCP:
 			current_limit = chip->limits.input_current_charger_ma;
@@ -4700,7 +4708,7 @@ static int fb_notifier_callback(struct notifier_block *nb,
 		if (event == FB_EVENT_BLANK) {
 			blank = *(int *)evdata->data;
 			if (blank == FB_BLANK_UNBLANK) {
-				g_charger_chip->led_on = true;
+				g_charger_chip->led_on = false;
 				g_charger_chip->led_on_change = true;
 			} else if (blank == FB_BLANK_POWERDOWN) {
 				g_charger_chip->led_on = false;

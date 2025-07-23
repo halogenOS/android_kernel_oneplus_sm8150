@@ -711,7 +711,7 @@ static int sde_rotator_map_and_check_data(struct sde_rot_entry *entry)
 	int ret;
 	struct sde_layer_buffer *input;
 	struct sde_layer_buffer *output;
-	struct sde_mdp_format_params *in_fmt, *out_fmt;
+	const struct sde_mdp_format_params *in_fmt, *out_fmt;
 	struct sde_mdp_plane_sizes ps;
 	bool rotation;
 	bool secure;
@@ -1323,7 +1323,7 @@ void sde_rotator_queue_request(struct sde_rot_mgr *mgr,
 	}
 }
 
-static u32 sde_rotator_calc_buf_bw(struct sde_mdp_format_params *fmt,
+static u32 sde_rotator_calc_buf_bw(const struct sde_mdp_format_params *fmt,
 		uint32_t width, uint32_t height, uint32_t frame_rate)
 {
 	u32 bw;
@@ -1364,7 +1364,7 @@ static int sde_rotator_calc_perf(struct sde_rot_mgr *mgr,
 {
 	struct sde_rotation_config *config = &perf->config;
 	u32 read_bw, write_bw;
-	struct sde_mdp_format_params *in_fmt, *out_fmt;
+	const struct sde_mdp_format_params *in_fmt, *out_fmt;
 	struct sde_rotator_device *rot_dev;
 	int max_fps;
 
@@ -1555,6 +1555,7 @@ static void sde_rotator_commit_handler(struct kthread_work *work)
 	struct sde_rot_hw_resource *hw;
 	struct sde_rot_mgr *mgr;
 	struct sched_param param = { .sched_priority = 5 };
+	struct sde_rot_trace_entry rot_trace;
 	int ret;
 
 	entry = container_of(work, struct sde_rot_entry, commit_work);
@@ -1603,17 +1604,26 @@ static void sde_rotator_commit_handler(struct kthread_work *work)
 	if (entry->item.ts)
 		entry->item.ts[SDE_ROTATOR_TS_COMMIT] = ktime_get();
 
+	/* Set values to pass to trace */
+	rot_trace.wb_idx = entry->item.wb_idx;
+	rot_trace.flags = entry->item.flags;
+	rot_trace.input_format = entry->item.input.format;
+	rot_trace.input_width = entry->item.input.width;
+	rot_trace.input_height = entry->item.input.height;
+	rot_trace.src_x = entry->item.src_rect.x;
+	rot_trace.src_y = entry->item.src_rect.y;
+	rot_trace.src_w = entry->item.src_rect.w;
+	rot_trace.src_h = entry->item.src_rect.h;
+	rot_trace.output_format = entry->item.output.format;
+	rot_trace.output_width = entry->item.output.width;
+	rot_trace.output_height = entry->item.output.height;
+	rot_trace.dst_x = entry->item.dst_rect.x;
+	rot_trace.dst_y = entry->item.dst_rect.y;
+	rot_trace.dst_w = entry->item.dst_rect.w;
+	rot_trace.dst_h = entry->item.dst_rect.h;
+
 	trace_rot_entry_commit(
-		entry->item.session_id, entry->item.sequence_id,
-		entry->item.wb_idx, entry->item.flags,
-		entry->item.input.format,
-		entry->item.input.width, entry->item.input.height,
-		entry->item.src_rect.x, entry->item.src_rect.y,
-		entry->item.src_rect.w, entry->item.src_rect.h,
-		entry->item.output.format,
-		entry->item.output.width, entry->item.output.height,
-		entry->item.dst_rect.x, entry->item.dst_rect.y,
-		entry->item.dst_rect.w, entry->item.dst_rect.h);
+		entry->item.session_id, entry->item.sequence_id, &rot_trace);
 
 	ATRACE_INT("sde_smmu_ctrl", 0);
 	ret = sde_smmu_ctrl(1);
@@ -1699,6 +1709,7 @@ static void sde_rotator_done_handler(struct kthread_work *work)
 	struct sde_rot_entry_container *request;
 	struct sde_rot_hw_resource *hw;
 	struct sde_rot_mgr *mgr;
+	struct sde_rot_trace_entry rot_trace;
 	int ret;
 
 	entry = container_of(work, struct sde_rot_entry, done_work);
@@ -1733,17 +1744,26 @@ static void sde_rotator_done_handler(struct kthread_work *work)
 	if (entry->item.ts)
 		entry->item.ts[SDE_ROTATOR_TS_DONE] = ktime_get();
 
-	trace_rot_entry_done(
-		entry->item.session_id, entry->item.sequence_id,
-		entry->item.wb_idx, entry->item.flags,
-		entry->item.input.format,
-		entry->item.input.width, entry->item.input.height,
-		entry->item.src_rect.x, entry->item.src_rect.y,
-		entry->item.src_rect.w, entry->item.src_rect.h,
-		entry->item.output.format,
-		entry->item.output.width, entry->item.output.height,
-		entry->item.dst_rect.x, entry->item.dst_rect.y,
-		entry->item.dst_rect.w, entry->item.dst_rect.h);
+	/* Set values to pass to trace */
+	rot_trace.wb_idx = entry->item.wb_idx;
+	rot_trace.flags = entry->item.flags;
+	rot_trace.input_format = entry->item.input.format;
+	rot_trace.input_width = entry->item.input.width;
+	rot_trace.input_height = entry->item.input.height;
+	rot_trace.src_x = entry->item.src_rect.x;
+	rot_trace.src_y = entry->item.src_rect.y;
+	rot_trace.src_w = entry->item.src_rect.w;
+	rot_trace.src_h = entry->item.src_rect.h;
+	rot_trace.output_format = entry->item.output.format;
+	rot_trace.output_width = entry->item.output.width;
+	rot_trace.output_height = entry->item.output.height;
+	rot_trace.dst_x = entry->item.dst_rect.x;
+	rot_trace.dst_y = entry->item.dst_rect.y;
+	rot_trace.dst_w = entry->item.dst_rect.w;
+	rot_trace.dst_h = entry->item.dst_rect.h;
+
+	trace_rot_entry_done(entry->item.session_id, entry->item.sequence_id,
+			&rot_trace);
 
 	sde_rot_mgr_lock(mgr);
 	sde_rotator_put_hw_resource(entry->commitq, entry, entry->commitq->hw);
@@ -1763,8 +1783,8 @@ static void sde_rotator_done_handler(struct kthread_work *work)
 }
 
 static bool sde_rotator_verify_format(struct sde_rot_mgr *mgr,
-	struct sde_mdp_format_params *in_fmt,
-	struct sde_mdp_format_params *out_fmt, bool rotation, u32 mode)
+	const struct sde_mdp_format_params *in_fmt,
+	const struct sde_mdp_format_params *out_fmt, bool rotation, u32 mode)
 {
 	u8 in_v_subsample, in_h_subsample;
 	u8 out_v_subsample, out_h_subsample;
@@ -1833,11 +1853,11 @@ verify_error:
 	return false;
 }
 
-static struct sde_mdp_format_params *__verify_input_config(
+static const struct sde_mdp_format_params *__verify_input_config(
 		struct sde_rot_mgr *mgr,
 		struct sde_rotation_config *config)
 {
-	struct sde_mdp_format_params *in_fmt;
+	const struct sde_mdp_format_params *in_fmt;
 	u8 in_v_subsample, in_h_subsample;
 	u32 input;
 	int verify_input_only;
@@ -1876,11 +1896,11 @@ static struct sde_mdp_format_params *__verify_input_config(
 	return in_fmt;
 }
 
-static struct sde_mdp_format_params *__verify_output_config(
+static const struct sde_mdp_format_params *__verify_output_config(
 		struct sde_rot_mgr *mgr,
 		struct sde_rotation_config *config)
 {
-	struct sde_mdp_format_params *out_fmt;
+	const struct sde_mdp_format_params *out_fmt;
 	u8 out_v_subsample, out_h_subsample;
 	u32 output;
 	int verify_input_only;
@@ -1922,7 +1942,7 @@ static struct sde_mdp_format_params *__verify_output_config(
 int sde_rotator_verify_config_input(struct sde_rot_mgr *mgr,
 		struct sde_rotation_config *config)
 {
-	struct sde_mdp_format_params *in_fmt;
+	const struct sde_mdp_format_params *in_fmt;
 
 	in_fmt = __verify_input_config(mgr, config);
 	if (!in_fmt)
@@ -1934,7 +1954,7 @@ int sde_rotator_verify_config_input(struct sde_rot_mgr *mgr,
 int sde_rotator_verify_config_output(struct sde_rot_mgr *mgr,
 		struct sde_rotation_config *config)
 {
-	struct sde_mdp_format_params *out_fmt;
+	const struct sde_mdp_format_params *out_fmt;
 
 	out_fmt = __verify_output_config(mgr, config);
 	if (!out_fmt)
@@ -1946,7 +1966,7 @@ int sde_rotator_verify_config_output(struct sde_rot_mgr *mgr,
 int sde_rotator_verify_config_all(struct sde_rot_mgr *mgr,
 	struct sde_rotation_config *config)
 {
-	struct sde_mdp_format_params *in_fmt, *out_fmt;
+	const struct sde_mdp_format_params *in_fmt, *out_fmt;
 	bool rotation;
 	u32 mode;
 
@@ -2004,7 +2024,7 @@ static int sde_rotator_validate_item_matches_session(
 /* Only need to validate x and y offset for ubwc dst fmt */
 static int sde_rotator_validate_img_roi(struct sde_rotation_item *item)
 {
-	struct sde_mdp_format_params *fmt;
+	const struct sde_mdp_format_params *fmt;
 	int ret = 0;
 
 	fmt = sde_get_format_params(item->output.format);
@@ -2024,7 +2044,7 @@ static int sde_rotator_validate_img_roi(struct sde_rotation_item *item)
 static int sde_rotator_validate_fmt_and_item_flags(
 	struct sde_rotation_config *config, struct sde_rotation_item *item)
 {
-	struct sde_mdp_format_params *fmt;
+	const struct sde_mdp_format_params *fmt;
 
 	fmt = sde_get_format_params(item->input.format);
 	if ((item->flags & SDE_ROTATION_DEINTERLACE) &&
@@ -3209,8 +3229,6 @@ int sde_rotator_core_init(struct sde_rot_mgr **pmgr,
 		SDEROT_ERR("hw init failed %d\n", ret);
 		goto error_hw_init;
 	}
-
-	sde_rotator_pm_qos_add(mdata);
 
 	ret = sde_rotator_init_queue(mgr);
 	if (ret) {
